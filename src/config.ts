@@ -4,6 +4,8 @@ export interface Config {
   allowedEmail: string;
   baseUrl: string;
   tz: string;
+  /** Optional: the dev.to tools are registered only when it is set. */
+  devtoApiKey?: string;
 }
 
 const REQUIRED = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "ALLOWED_EMAIL", "BASE_URL"];
@@ -23,5 +25,6 @@ export function loadConfig(env: (name: string) => string | undefined): Config {
     allowedEmail: env("ALLOWED_EMAIL")!.toLowerCase(),
     baseUrl: env("BASE_URL")!.replace(/\/+$/, ""),
     tz,
+    ...(env("DEVTO_API_KEY") ? { devtoApiKey: env("DEVTO_API_KEY") } : {}),
   };
 }
