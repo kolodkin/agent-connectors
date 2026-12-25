@@ -25,9 +25,9 @@ export async function devtoRequest(
     body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
   });
   if (res.ok) return await res.json();
-  const text = (await res.text()).replaceAll(key, "[redacted]").slice(0, 300);
   if (res.status === 401) throw new Error("dev.to rejected the API key");
   if (res.status === 429) throw new Error("dev.to rate limited the request, try again later");
+  const text = (await res.text()).replaceAll(key, "[redacted]").slice(0, 300);
   if (res.status === 422) {
     let detail = text;
     try {

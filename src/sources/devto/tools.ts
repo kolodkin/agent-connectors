@@ -25,11 +25,13 @@ export function normalizeTags(tags: Tags): string[] {
   return list;
 }
 
+// dev.to lets front matter in the body override the JSON fields, including `published`.
+const hasFrontMatter = (body?: string) => body?.trimStart().startsWith("---");
+
 /** Validated content fields for the request body. Never contains `published`. */
 function content(f: ArticleFields): Record<string, unknown> {
   if (f.title !== undefined && !f.title.trim()) throw new RangeError("title must not be empty");
-  // dev.to lets front matter in the body override the JSON fields, including `published`.
-  if (f.body_markdown?.trimStart().startsWith("---")) {
+  if (hasFrontMatter(f.body_markdown)) {
     throw new RangeError("body_markdown must not start with front matter (---); pass title, tags etc. as fields");
   }
   const { title, body_markdown, series, canonical_url, description, main_image } = f;
@@ -93,7 +95,7 @@ export async function updateArticle(ctx: Ctx, id: number, fields: ArticleFields)
   const article = content(fields);
   if (Object.values(article).every((v) => v === undefined)) throw new RangeError("Give at least one field to update");
   const a = await devtoRequest(ctx, "PUT", `/articles/${id}`, { body: { article } });
-  return a.body_markdown?.trimStart().startsWith("---")
+  return hasFrontMatter(a.body_markdown)
     ? { ...saved(a), warning: "This article's body has front matter, which overrides title, tags and other fields. Check the result; to change them, edit body_markdown." }
     : saved(a);
 }
