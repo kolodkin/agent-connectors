@@ -26,7 +26,8 @@ export function normalizeTags(tags: Tags): string[] {
 }
 
 // dev.to lets front matter in the body override the JSON fields, including `published`.
-const hasFrontMatter = (body?: string) => body?.trimStart().startsWith("---");
+// The check mirrors Forem's own (`\A[[:space:]]*---`): Ruby counts U+0085 as space, JS `\s` does not.
+const hasFrontMatter = (body?: string) => /^[\s\u0085]*---/.test(body ?? "");
 
 /** Validated content fields for the request body. Never contains `published`. */
 function content(f: ArticleFields): Record<string, unknown> {
@@ -52,17 +53,6 @@ const summary = (a: any) => ({
   comments_count: a.comments_count,
 });
 
-/** POST and PUT answer in the "show" shape: no `published`, and `tags` is the array. */
-// deno-lint-ignore no-explicit-any
-const saved = (a: any) => ({
-  id: a.id,
-  title: a.title,
-  published: a.published_at != null,
-  url: a.url,
-  published_at: a.published_at,
-  tags: a.tags,
-});
-
 const LIST_PATH = { all: "/articles/me/all", published: "/articles/me/published", drafts: "/articles/me/unpublished" };
 
 export async function whoami(ctx: Ctx) {
@@ -75,19 +65,27 @@ export async function listArticles(ctx: Ctx, status: keyof typeof LIST_PATH, pag
   return articles.map(summary);
 }
 
-export async function getArticle(ctx: Ctx, id: number) {
+// deno-lint-ignore no-explicit-any
+async function findMine(ctx: Ctx, id: number): Promise<any> {
   // GET /articles/{id} only serves published articles, so find it among my own.
   // shortcut: reads one page of 1000, upgrade to paging if the account ever has more articles.
   const articles = await devtoRequest(ctx, "GET", LIST_PATH.all, { query: { per_page: 1000 } });
   // deno-lint-ignore no-explicit-any
   const a = articles.find((a: any) => a.id === id);
   if (!a) throw new RangeError(`No article ${id} in your dev.to account`);
+  return a;
+}
+
+export async function getArticle(ctx: Ctx, id: number) {
+  const a = await findMine(ctx, id);
   return { ...summary(a), description: a.description, canonical_url: a.canonical_url, body_markdown: a.body_markdown };
 }
 
 export async function createDraft(ctx: Ctx, fields: ArticleFields & { title: string; body_markdown: string }) {
   const article = { ...content(fields), published: false };
   const a = await devtoRequest(ctx, "POST", "/articles", { body: { article } });
+  // A new article has `published_at` only if dev.to published it against the request.
+  if (a.published_at) throw new Error(`dev.to published this article instead of saving a draft. Unpublish it at ${a.url}/edit`);
   return { id: a.id, edit_url: `${a.url}/edit` };
 }
 
@@ -95,17 +93,19 @@ export async function updateArticle(ctx: Ctx, id: number, fields: ArticleFields)
   const article = content(fields);
   if (Object.values(article).every((v) => v === undefined)) throw new RangeError("Give at least one field to update");
   const a = await devtoRequest(ctx, "PUT", `/articles/${id}`, { body: { article } });
+  // PUT answers in the "show" shape: `tags` is the array, and there is no `published`.
+  const saved = { id: a.id, title: a.title, url: a.url, tags: a.tags };
   return hasFrontMatter(a.body_markdown)
-    ? { ...saved(a), warning: "This article's body has front matter, which overrides title, tags and other fields. Check the result; to change them, edit body_markdown." }
-    : saved(a);
+    ? { ...saved, warning: "This article's body has front matter, which overrides title, tags and other fields, so some edits may not have applied. Edit this article on dev.to instead." }
+    : saved;
 }
 
 export async function publishArticle(ctx: Ctx, id: number) {
-  const a = await devtoRequest(ctx, "PUT", `/articles/${id}`, { body: { article: { published: true } } });
-  if (!a.published_at) {
-    throw new Error("dev.to kept it a draft: its body has front matter with 'published: false'. Change that line in body_markdown, or publish on dev.to.");
-  }
-  return saved(a);
+  await devtoRequest(ctx, "PUT", `/articles/${id}`, { body: { article: { published: true } } });
+  // Front matter with `published: false` wins on dev.to, and the PUT answer has no `published`: read it back.
+  const a = await findMine(ctx, id);
+  if (!a.published) throw new Error("dev.to kept it a draft: its body has front matter with 'published: false'. Publish it on dev.to.");
+  return summary(a);
 }
 
 const id = z.number().int().positive().describe("Article id from devto_list_articles or devto_create_draft");

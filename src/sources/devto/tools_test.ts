@@ -27,7 +27,7 @@ const { description: _d, canonical_url: _c, body_markdown: _b, user: _u, tag_lis
 const SUMMARY = { ...rest, tags: tag_list };
 // What POST and PUT return: no `published`, tags as an array, tag_list as a string.
 const SHOWN = { id: 7, title: "Hello", url: ARTICLE.url, published_at: null, tags: ["ai", "mcp"], tag_list: "ai, mcp", body_markdown: "# Hi" };
-const SAVED = { id: 7, title: "Hello", published: false, url: ARTICLE.url, published_at: null, tags: ["ai", "mcp"] };
+const SAVED = { id: 7, title: "Hello", url: ARTICLE.url, tags: ["ai", "mcp"] };
 
 Deno.test("normalizeTags strips '#', splits strings, and enforces dev.to's rules", () => {
   assertEquals(normalizeTags("#ai #mcp"), ["ai", "mcp"]);
@@ -77,6 +77,13 @@ Deno.test("create always sends published: false and returns the editor URL", asy
   });
 });
 
+Deno.test("create fails loudly if dev.to published the article anyway", async () => {
+  const routes = { [`POST ${DEVTO_API}/articles`]: () => json({ ...SHOWN, published_at: "2026-09-29T12:00:00Z" }, 201) };
+  await withDevto(routes, async (ctx) => {
+    await assertRejects(() => createDraft(ctx, { title: "T", body_markdown: "b", tags: [] }), Error, "Unpublish it at");
+  });
+});
+
 Deno.test("update sends only the given content fields and never published", async () => {
   await withDevto({ [`PUT ${DEVTO_API}/articles/7`]: () => json(SHOWN) }, async (ctx, calls) => {
     const fields = { title: "New", tags: ["#deno"], published: true };
@@ -90,13 +97,14 @@ Deno.test("update sends only the given content fields and never published", asyn
 });
 
 Deno.test("publish is the only call that sends published: true", async () => {
-  const live = { ...SHOWN, published_at: "2026-09-29T12:00:00Z" };
-  await withDevto({ [`PUT ${DEVTO_API}/articles/7`]: () => json(live) }, async (ctx, calls) => {
-    assertEquals(await publishArticle(ctx, 7), { ...SAVED, published: true, published_at: live.published_at });
+  const put = `PUT ${DEVTO_API}/articles/7`;
+  const list = `GET ${DEVTO_API}/articles/me/all`;
+  await withDevto({ [put]: () => json(SHOWN), [list]: () => json([{ ...ARTICLE, published: true }]) }, async (ctx, calls) => {
+    assertEquals(await publishArticle(ctx, 7), { ...SUMMARY, published: true });
     assertEquals(await calls[0].json(), { article: { published: true } });
   });
   // Front matter with `published: false` wins on dev.to: report that, not success.
-  await withDevto({ [`PUT ${DEVTO_API}/articles/7`]: () => json(SHOWN) }, async (ctx) => {
+  await withDevto({ [put]: () => json(SHOWN), [list]: () => json([ARTICLE]) }, async (ctx) => {
     await assertRejects(() => publishArticle(ctx, 7), Error, "kept it a draft");
   });
 });
@@ -108,7 +116,10 @@ Deno.test("invalid input fails before any dev.to call", async () => {
     await assertRejects(() => createDraft(ctx, { ...base, tags: "a b c d e" }), RangeError, "at most 4");
     // Front matter could carry `published: true` past the draft default.
     await assertRejects(() => createDraft(ctx, { ...base, body_markdown: "---\npublished: true\n---\nhi" }), RangeError, "front matter");
-    await assertRejects(() => updateArticle(ctx, 7, { body_markdown: "\n---\npublished: true\n---" }), RangeError, "front matter");
+    // U+0085 and a BOM count as leading space to dev.to's parser.
+    for (const lead of ["\n", "\u0085", "\uFEFF ", "\u2028"]) {
+      await assertRejects(() => updateArticle(ctx, 7, { body_markdown: `${lead}---\npublished: true\n---` }), RangeError, "front matter");
+    }
     await assertRejects(() => updateArticle(ctx, 7, { tags: ["Bad Tag!"] }), RangeError, "lowercase");
     await assertRejects(() => updateArticle(ctx, 7, { title: "" }), RangeError, "title");
     await assertRejects(() => updateArticle(ctx, 7, {}), RangeError, "at least one field");

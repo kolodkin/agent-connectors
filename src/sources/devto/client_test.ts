@@ -48,3 +48,12 @@ Deno.test("without a key nothing is sent", async () => {
     assertEquals(calls.length, 0);
   });
 });
+
+Deno.test("a key the runtime refuses as a header value is not echoed in the error", async () => {
+  const bad = "abc\nSECRET";
+  await withCtx({ config: { devtoApiKey: bad } }, async (ctx) => {
+    ctx.fetch = globalThis.fetch; // real fetch: it throws on the header before any network use
+    const e = await assertRejects(() => devtoRequest(ctx, "GET", "/users/me"), Error, "Could not reach dev.to");
+    assert(!e.message.includes("SECRET"));
+  });
+});

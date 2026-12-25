@@ -14,6 +14,7 @@ export async function devtoRequest(
   if (!key) throw new Error("DEVTO_API_KEY is not set");
   const url = new URL(DEVTO_API + path);
   for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined) url.searchParams.set(k, String(v));
+  // Deno quotes an invalid header value, i.e. the key, in its error: never pass a fetch error on.
   const res = await ctx.fetch(url, {
     method,
     headers: {
@@ -23,6 +24,8 @@ export async function devtoRequest(
       "user-agent": "agent-connectors",
     },
     body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+  }).catch(() => {
+    throw new Error("Could not reach dev.to");
   });
   if (res.ok) return await res.json();
   if (res.status === 401) throw new Error("dev.to rejected the API key");

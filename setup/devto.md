@@ -25,6 +25,6 @@ at startup and offers only the Google Health tools.
 - Tags: at most 4, lowercase letters and digits. `#ai #mcp` works.
 - Bodies must not start with front matter (`---`): dev.to lets it override the other
   fields, including `published`. Posts written in dev.to's basic editor have it, so
-  edit their title and tags through `body_markdown`.
+  edit those on dev.to.
 
 To revoke access, delete the key on the same dev.to settings page.
