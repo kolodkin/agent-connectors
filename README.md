@@ -1,7 +1,8 @@
 # agent-connectors
 
 Personal chat connectors (remote MCP servers) built with Deno. The first one lets
-ChatGPT or Claude read your data from the Google Health app.
+ChatGPT or Claude read your data from the Google Health app; the second drafts and
+publishes your dev.to posts.
 
 ## Tools
 
@@ -10,6 +11,12 @@ ChatGPT or Claude read your data from the Google Health app.
 | `list_data_types` | Readable data types, grouped by category, with supported modes |
 | `get_health_data` | One type over a date range (`raw`, `merged`, `daily`, `total`, or `auto`) |
 | `get_daily_summary` | Steps, distance, exercise, sleep, resting HR, HRV, weight, hydration for a day |
+| `devto_whoami` | Your dev.to username and name; checks the API key works |
+| `devto_list_articles` | Your articles (`all`, `published`, `drafts`) with views, reactions, comments |
+| `devto_get_article` | One of your articles, including `body_markdown` |
+| `devto_create_draft` | Creates an unpublished draft; returns its id and editor URL |
+| `devto_update_article` | Edits an article's content; never changes whether it is published (edits to a live post are public at once) |
+| `devto_publish_article` | Publishes a draft; the model is told to call it only after you say so in chat |
 
 ## One-time setup
 
@@ -23,6 +30,7 @@ Follow [setup/google.md](setup/google.md): Deno Deploy app + KV, Google Cloud pr
 | `ALLOWED_EMAIL` | your Google account email |
 | `BASE_URL` | your app URL, e.g. `https://my-health.kolodkin.deno.net` |
 | `TZ` | your IANA timezone, e.g. `Asia/Jerusalem` (default `UTC`) |
+| `DEVTO_API_KEY` | optional; enables the dev.to tools, see [setup/devto.md](setup/devto.md) |
 
 Connector URL for Claude or ChatGPT: `<BASE_URL>/mcp`. You'll see this server's own *Allow access?* page
 first — approve only connectors you just added — then sign in with your Google account.

@@ -19,6 +19,11 @@ Deno.test("loadConfig reads vars, normalizes email and base url, defaults TZ", (
   });
 });
 
+Deno.test("loadConfig reads the optional DEVTO_API_KEY", () => {
+  assertEquals(loadConfig(env({ ...FULL, DEVTO_API_KEY: " k\n" })).devtoApiKey, "k");
+  assertEquals("devtoApiKey" in loadConfig(env({ ...FULL, DEVTO_API_KEY: "" })), false);
+});
+
 Deno.test("loadConfig lists every missing var", () => {
   assertThrows(
     () => loadConfig(env({ BASE_URL: "https://x" })),
