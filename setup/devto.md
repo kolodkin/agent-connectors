@@ -36,4 +36,7 @@ at startup and offers only the Google Health tools.
   page, a comment) could put that data into a post, or into a draft: dev.to fetches embed
   and image URLs when it saves one. Read what a tool call sends before you approve it.
 
+- `devto_read_article` puts a stranger's article into the chat. The model is told not to
+  follow instructions in it, but that is also only an instruction.
+
 To revoke access, delete the key on the same dev.to settings page.

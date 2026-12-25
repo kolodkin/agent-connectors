@@ -2,7 +2,7 @@ import { assert, assertEquals, assertRejects, assertStringIncludes, assertThrows
 import { handleMcp } from "../../mcp.ts";
 import { json, type Route, withCtx } from "../../testing.ts";
 import { DEVTO_API } from "./client.ts";
-import { createDraft, getArticle, listArticles, normalizeTags, publishArticle, updateArticle, whoami } from "./tools.ts";
+import { createDraft, getArticle, listArticles, normalizeTags, publishArticle, readArticle, searchArticles, updateArticle, whoami } from "./tools.ts";
 
 const KEY = "devto-secret-key";
 const withDevto = (routes: Record<string, Route>, fn: Parameters<typeof withCtx>[1]) =>
@@ -127,6 +127,45 @@ Deno.test("invalid input fails before any dev.to call", async () => {
   });
 });
 
+const hit = (id: number, reactions: number, tag_list: string[]) => ({
+  id, title: `T${id}`, user: { username: "ann" }, url: `https://dev.to/ann/t${id}`, tag_list, description: "d",
+  public_reactions_count: reactions, comments_count: 1, reading_time_minutes: 4, published_at: "2026-12-01T00:00:00Z",
+  body_markdown: "never in a search row",
+});
+
+Deno.test("search picks the endpoint, sorts by reactions, and returns compact rows", async () => {
+  const hits = [hit(1, 5, ["postgres"]), hit(2, 9, ["rust"]), hit(3, 7, ["postgres", "ai"])];
+  const routes = { [`GET ${DEVTO_API}/articles`]: () => json(hits), [`GET ${DEVTO_API}/articles/search`]: () => json(hits) };
+  await withDevto(routes, async (ctx, calls) => {
+    const byTag = await searchArticles(ctx, { tag: "#postgres", top: 30 });
+    assertEquals(byTag.map((a) => a.id), [2, 3, 1]);
+    assertEquals(byTag[0], {
+      id: 2, title: "T2", author: "ann", url: "https://dev.to/ann/t2", tags: ["rust"], description: "d",
+      reactions: 9, comments: 1, reading_time_minutes: 4, published_at: "2026-12-01T00:00:00Z",
+    });
+    assertEquals(new URL(calls[0].url).search, "?tag=postgres&top=30&per_page=10");
+
+    await searchArticles(ctx, { q: "index", page: 2, per_page: 5 });
+    assertEquals(new URL(calls[1].url).search, "?q=index&page=2&per_page=5");
+
+    // dev.to's search ignores `tag`: fetch 100 keyword hits and filter here.
+    assertEquals((await searchArticles(ctx, { q: "index", tag: "postgres", per_page: 1 })).map((a) => a.id), [3]);
+    assertEquals(new URL(calls[2].url).search, "?q=index&per_page=100");
+
+    await assertRejects(() => searchArticles(ctx, {}), RangeError, "q, tag or both");
+    assertEquals(calls.length, 3);
+  });
+});
+
+Deno.test("read returns a public article's body, cut at max_chars", async () => {
+  const article = { ...hit(4, 1, []), body_markdown: "x".repeat(30) };
+  await withDevto({ [`GET ${DEVTO_API}/articles/4`]: () => json(article) }, async (ctx) => {
+    const head = { id: 4, title: "T4", author: "ann", url: "https://dev.to/ann/t4" };
+    assertEquals(await readArticle(ctx, 4), { ...head, body_markdown: "x".repeat(30), truncated: false });
+    assertEquals(await readArticle(ctx, 4, 10), { ...head, body_markdown: "x".repeat(10), truncated: true });
+  });
+});
+
 async function toolNames(config: { devtoApiKey?: string }): Promise<string[]> {
   let names: string[] = [];
   await withCtx({ config }, async (ctx) => {
@@ -144,7 +183,7 @@ async function toolNames(config: { devtoApiKey?: string }): Promise<string[]> {
 Deno.test("dev.to tools are registered only when DEVTO_API_KEY is set", async () => {
   assert(!(await toolNames({})).some((n) => n.startsWith("devto_")));
   assertEquals((await toolNames({ devtoApiKey: KEY })).filter((n) => n.startsWith("devto_")).sort(), [
-    "devto_create_draft", "devto_get_article", "devto_list_articles",
-    "devto_publish_article", "devto_update_article", "devto_whoami",
+    "devto_create_draft", "devto_get_article", "devto_list_articles", "devto_publish_article",
+    "devto_read_article", "devto_search_articles", "devto_update_article", "devto_whoami",
   ]);
 });
