@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
+import { assert, assertEquals, assertRejects, assertStringIncludes, assertThrows } from "@std/assert";
 import { handleMcp } from "../../mcp.ts";
 import { json, type Route, withCtx } from "../../testing.ts";
 import { DEVTO_API } from "./client.ts";
@@ -25,6 +25,9 @@ const ARTICLE = {
 };
 const { description: _d, canonical_url: _c, body_markdown: _b, user: _u, tag_list, ...rest } = ARTICLE;
 const SUMMARY = { ...rest, tags: tag_list };
+// What POST and PUT return: no `published`, tags as an array, tag_list as a string.
+const SHOWN = { id: 7, title: "Hello", url: ARTICLE.url, published_at: null, tags: ["ai", "mcp"], tag_list: "ai, mcp", body_markdown: "# Hi" };
+const SAVED = { id: 7, title: "Hello", published: false, url: ARTICLE.url, published_at: null, tags: ["ai", "mcp"] };
 
 Deno.test("normalizeTags strips '#', splits strings, and enforces dev.to's rules", () => {
   assertEquals(normalizeTags("#ai #mcp"), ["ai", "mcp"]);
@@ -64,7 +67,7 @@ Deno.test("get finds a draft among my articles and includes body_markdown", asyn
 });
 
 Deno.test("create always sends published: false and returns the editor URL", async () => {
-  await withDevto({ [`POST ${DEVTO_API}/articles`]: () => json(ARTICLE, 201) }, async (ctx, calls) => {
+  await withDevto({ [`POST ${DEVTO_API}/articles`]: () => json(SHOWN, 201) }, async (ctx, calls) => {
     // A caller smuggling `published: true` past the types still gets a draft.
     const input = { title: "Hello", body_markdown: "# Hi", tags: "#ai #mcp", series: "s", published: true };
     assertEquals(await createDraft(ctx, input), { id: 7, edit_url: "https://dev.to/mark/hello-temp-slug-1/edit" });
@@ -75,17 +78,26 @@ Deno.test("create always sends published: false and returns the editor URL", asy
 });
 
 Deno.test("update sends only the given content fields and never published", async () => {
-  await withDevto({ [`PUT ${DEVTO_API}/articles/7`]: () => json(ARTICLE) }, async (ctx, calls) => {
+  await withDevto({ [`PUT ${DEVTO_API}/articles/7`]: () => json(SHOWN) }, async (ctx, calls) => {
     const fields = { title: "New", tags: ["#deno"], published: true };
-    assertEquals(await updateArticle(ctx, 7, fields), SUMMARY);
+    assertEquals(await updateArticle(ctx, 7, fields), SAVED);
     assertEquals(await calls[0].json(), { article: { title: "New", tags: ["deno"] } });
+  });
+  const frontMatter = { ...SHOWN, body_markdown: "---\ntitle: Old\n---\ntext" };
+  await withDevto({ [`PUT ${DEVTO_API}/articles/7`]: () => json(frontMatter) }, async (ctx) => {
+    assertStringIncludes((await updateArticle(ctx, 7, { title: "New" }) as { warning: string }).warning, "front matter");
   });
 });
 
 Deno.test("publish is the only call that sends published: true", async () => {
-  await withDevto({ [`PUT ${DEVTO_API}/articles/7`]: () => json({ ...ARTICLE, published: true }) }, async (ctx, calls) => {
-    assertEquals((await publishArticle(ctx, 7)).published, true);
+  const live = { ...SHOWN, published_at: "2026-09-29T12:00:00Z" };
+  await withDevto({ [`PUT ${DEVTO_API}/articles/7`]: () => json(live) }, async (ctx, calls) => {
+    assertEquals(await publishArticle(ctx, 7), { ...SAVED, published: true, published_at: live.published_at });
     assertEquals(await calls[0].json(), { article: { published: true } });
+  });
+  // Front matter with `published: false` wins on dev.to: report that, not success.
+  await withDevto({ [`PUT ${DEVTO_API}/articles/7`]: () => json(SHOWN) }, async (ctx) => {
+    await assertRejects(() => publishArticle(ctx, 7), Error, "kept it a draft");
   });
 });
 
@@ -94,6 +106,9 @@ Deno.test("invalid input fails before any dev.to call", async () => {
     const base = { title: "T", body_markdown: "b", tags: [] };
     await assertRejects(() => createDraft(ctx, { ...base, title: "  " }), RangeError, "title");
     await assertRejects(() => createDraft(ctx, { ...base, tags: "a b c d e" }), RangeError, "at most 4");
+    // Front matter could carry `published: true` past the draft default.
+    await assertRejects(() => createDraft(ctx, { ...base, body_markdown: "---\npublished: true\n---\nhi" }), RangeError, "front matter");
+    await assertRejects(() => updateArticle(ctx, 7, { body_markdown: "\n---\npublished: true\n---" }), RangeError, "front matter");
     await assertRejects(() => updateArticle(ctx, 7, { tags: ["Bad Tag!"] }), RangeError, "lowercase");
     await assertRejects(() => updateArticle(ctx, 7, { title: "" }), RangeError, "title");
     await assertRejects(() => updateArticle(ctx, 7, {}), RangeError, "at least one field");

@@ -294,3 +294,13 @@ Deno.test("consent page CSP does not block the Approve/Deny redirects (no form-a
     assertEquals(page.headers.get("content-security-policy")!.includes("form-action"), false);
   });
 });
+
+Deno.test("the consent page names dev.to publishing only when DEVTO_API_KEY is set", async () => {
+  for (const [config, expected] of [[{}, false], [{ devtoApiKey: "k" }, true]] as const) {
+    await withCtx({ config }, async (ctx) => {
+      const html = await (await call(ctx, "GET", `/authorize?${authorizeQuery(await register(ctx))}`)).text();
+      assertStringIncludes(html, "read access to your data");
+      assertEquals(html.includes("publish your dev.to posts"), expected);
+    });
+  }
+});

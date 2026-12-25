@@ -28,6 +28,10 @@ export function normalizeTags(tags: Tags): string[] {
 /** Validated content fields for the request body. Never contains `published`. */
 function content(f: ArticleFields): Record<string, unknown> {
   if (f.title !== undefined && !f.title.trim()) throw new RangeError("title must not be empty");
+  // dev.to lets front matter in the body override the JSON fields, including `published`.
+  if (f.body_markdown?.trimStart().startsWith("---")) {
+    throw new RangeError("body_markdown must not start with front matter (---); pass title, tags etc. as fields");
+  }
   const { title, body_markdown, series, canonical_url, description, main_image } = f;
   const article = { title, body_markdown, series, canonical_url, description, main_image };
   return f.tags === undefined ? article : { ...article, tags: normalizeTags(f.tags) };
@@ -44,6 +48,17 @@ const summary = (a: any) => ({
   page_views_count: a.page_views_count,
   positive_reactions_count: a.positive_reactions_count,
   comments_count: a.comments_count,
+});
+
+/** POST and PUT answer in the "show" shape: no `published`, and `tags` is the array. */
+// deno-lint-ignore no-explicit-any
+const saved = (a: any) => ({
+  id: a.id,
+  title: a.title,
+  published: a.published_at != null,
+  url: a.url,
+  published_at: a.published_at,
+  tags: a.tags,
 });
 
 const LIST_PATH = { all: "/articles/me/all", published: "/articles/me/published", drafts: "/articles/me/unpublished" };
@@ -77,11 +92,18 @@ export async function createDraft(ctx: Ctx, fields: ArticleFields & { title: str
 export async function updateArticle(ctx: Ctx, id: number, fields: ArticleFields) {
   const article = content(fields);
   if (Object.values(article).every((v) => v === undefined)) throw new RangeError("Give at least one field to update");
-  return summary(await devtoRequest(ctx, "PUT", `/articles/${id}`, { body: { article } }));
+  const a = await devtoRequest(ctx, "PUT", `/articles/${id}`, { body: { article } });
+  return a.body_markdown?.trimStart().startsWith("---")
+    ? { ...saved(a), warning: "This article's body has front matter, which overrides title, tags and other fields. Check the result; to change them, edit body_markdown." }
+    : saved(a);
 }
 
 export async function publishArticle(ctx: Ctx, id: number) {
-  return summary(await devtoRequest(ctx, "PUT", `/articles/${id}`, { body: { article: { published: true } } }));
+  const a = await devtoRequest(ctx, "PUT", `/articles/${id}`, { body: { article: { published: true } } });
+  if (!a.published_at) {
+    throw new Error("dev.to kept it a draft: its body has front matter with 'published: false'. Change that line in body_markdown, or publish on dev.to.");
+  }
+  return saved(a);
 }
 
 const id = z.number().int().positive().describe("Article id from devto_list_articles or devto_create_draft");

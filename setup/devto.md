@@ -10,6 +10,9 @@ same sign-in, so only your `ALLOWED_EMAIL` account can use the key.
 3. In your chat app, reconnect the connector (or refresh its tool list) and ask
    *"who am I on dev.to?"*. `devto_whoami` should return your username.
 
+Chat apps you connected before setting the key keep their access and gain the dev.to
+tools without a new *Allow access?* prompt. Remove any connector you don't want posting.
+
 Without `DEVTO_API_KEY` the server logs `DEVTO_API_KEY is not set: dev.to tools are disabled`
 at startup and offers only the Google Health tools.
 
@@ -20,5 +23,8 @@ at startup and offers only the Google Health tools.
 - Publish it yourself on dev.to, or tell the chat app to publish that draft:
   `devto_publish_article` is the only tool that can make a post public.
 - Tags: at most 4, lowercase letters and digits. `#ai #mcp` works.
+- Bodies must not start with front matter (`---`): dev.to lets it override the other
+  fields, including `published`. Posts written in dev.to's basic editor have it, so
+  edit their title and tags through `body_markdown`.
 
 To revoke access, delete the key on the same dev.to settings page.

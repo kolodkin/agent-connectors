@@ -113,7 +113,7 @@ async function authorize(ctx: Ctx, url: URL): Promise<Response> {
   const state = store.randomToken();
   const csrf = store.randomToken();
   await store.savePending(ctx.kv, state, { clientId: client.clientId, redirectUri, codeChallenge, clientState, csrf }, ctx.now());
-  return consentPage(state, csrf, client.clientName ?? "An unnamed app", new URL(redirectUri).host);
+  return consentPage(state, csrf, client.clientName ?? "An unnamed app", new URL(redirectUri).host, !!ctx.config.devtoApiKey);
 }
 
 async function decideConsent(ctx: Ctx, req: Request, scopes: string[]): Promise<Response> {
@@ -135,13 +135,14 @@ async function decideConsent(ctx: Ctx, req: Request, scopes: string[]): Promise<
 
 const CONSENT_COOKIE = "consent_csrf";
 
-function consentPage(state: string, csrf: string, clientName: string, redirectHost: string): Response {
+function consentPage(state: string, csrf: string, clientName: string, redirectHost: string, devto: boolean): Response {
+  const access = devto ? "read access to your data, and to create, edit and publish your dev.to posts," : "read access to your data";
   const html = `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Allow access?</title></head>
 <body style="font-family:system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem">
 <h1>Allow access?</h1>
-<p><strong>${escapeHtml(clientName)}</strong> wants read access to your data through this connector.
+<p><strong>${escapeHtml(clientName)}</strong> wants ${access} through this connector.
 It will receive access at <strong>${escapeHtml(redirectHost)}</strong>.</p>
 <p>Only approve if you just added this connector yourself.</p>
 <form method="post" action="/authorize">

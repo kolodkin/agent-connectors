@@ -19,12 +19,13 @@ export function loadConfig(env: (name: string) => string | undefined): Config {
   } catch {
     throw new Error(`Invalid TZ: ${tz}`);
   }
+  const devtoApiKey = env("DEVTO_API_KEY")?.trim(); // trimmed so error redaction matches what is sent
   return {
     googleClientId: env("GOOGLE_CLIENT_ID")!,
     googleClientSecret: env("GOOGLE_CLIENT_SECRET")!,
     allowedEmail: env("ALLOWED_EMAIL")!.toLowerCase(),
     baseUrl: env("BASE_URL")!.replace(/\/+$/, ""),
     tz,
-    ...(env("DEVTO_API_KEY") ? { devtoApiKey: env("DEVTO_API_KEY") } : {}),
+    ...(devtoApiKey ? { devtoApiKey } : {}),
   };
 }
