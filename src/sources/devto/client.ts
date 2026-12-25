@@ -17,6 +17,7 @@ export async function devtoRequest(
   // Deno quotes an invalid header value, i.e. the key, in its error: never pass a fetch error on.
   const res = await ctx.fetch(url, {
     method,
+    redirect: "error", // a redirect would carry the api-key header to another host
     headers: {
       "api-key": key,
       accept: "application/vnd.forem.api-v1+json",

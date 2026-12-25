@@ -16,6 +16,7 @@ Deno.test("every request sends the Forem v1 headers, query and JSON body", async
     assertEquals(req.headers.get("content-type"), "application/json");
     assertEquals(req.headers.get("user-agent"), "agent-connectors");
     assertEquals(new URL(req.url).search, "?page=2");
+    assertEquals(req.redirect, "error");
     assertEquals(await req.json(), { a: 1 });
   });
 });
