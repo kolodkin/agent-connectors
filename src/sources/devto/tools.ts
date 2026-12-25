@@ -123,12 +123,11 @@ const found = (a: any) => ({
 });
 
 /** Public articles by keywords, tag or both: the most-reacted of the last `top` days. Rows carry no article text. */
-export async function searchArticles(ctx: Ctx, o: { q?: string; tag?: string; top?: number; limit?: number }) {
+export async function searchArticles(ctx: Ctx, o: { q?: string; tag?: string; top?: number; limit?: number; pool?: number }) {
   const tag = o.tag?.replace(/^#/, "").toLowerCase();
   if (!o.q && !tag) throw new RangeError("Give q, tag or both");
-  // dev.to's keyword search ignores `tag`, and its order is only roughly by reactions: take 100, then filter and sort here.
-  // shortcut: ranks one page of 100 hits, upgrade to paging if matches run thin.
-  const query = { q: o.q, tag: o.q ? undefined : tag, top: o.top ?? 30, per_page: 100 };
+  // dev.to's keyword search ignores `tag`, and its order is only roughly by reactions: take `pool` hits, then filter and sort here.
+  const query = { q: o.q, tag: o.q ? undefined : tag, top: o.top ?? 30, per_page: o.pool ?? 100 };
   // deno-lint-ignore no-explicit-any
   const articles: any[] = await devtoRequest(ctx, "GET", o.q ? "/articles/search" : "/articles", { query });
   return articles
@@ -184,6 +183,8 @@ export function registerTools(server: McpServer, ctx: Ctx): void {
       tag: z.string().optional().describe('One tag, e.g. "postgres"'),
       top: z.number().int().min(1).optional().describe("Look back this many days. Default 30"),
       limit: z.number().int().min(1).max(30).optional().describe("Rows to return. Default 10"),
+      pool: z.number().int().min(1).max(1000).optional()
+        .describe("Hits fetched from dev.to before filtering and ranking. Default 100; raise it when q plus tag returns too few rows"),
     },
     annotations: { readOnlyHint: true },
   }, (args) => run(() => searchArticles(ctx, args)));

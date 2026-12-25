@@ -145,8 +145,8 @@ Deno.test("search takes 100 hits, filters by tag, sorts by reactions, and return
     });
     assertEquals(new URL(calls[0].url).search, "?tag=postgres&top=30&per_page=100");
 
-    assertEquals((await searchArticles(ctx, { q: "index", top: 7, limit: 2 })).map((a) => a.id), [2, 3]);
-    assertEquals(new URL(calls[1].url).search, "?q=index&top=7&per_page=100");
+    assertEquals((await searchArticles(ctx, { q: "index", top: 7, limit: 2, pool: 500 })).map((a) => a.id), [2, 3]);
+    assertEquals(new URL(calls[1].url).search, "?q=index&top=7&per_page=500");
 
     // dev.to's search ignores `tag`: it is not sent, and is filtered here.
     assertEquals((await searchArticles(ctx, { q: "index", tag: "postgres", limit: 1 })).map((a) => a.id), [3]);
