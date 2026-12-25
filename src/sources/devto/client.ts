@@ -28,7 +28,12 @@ export async function devtoRequest(
   }).catch(() => {
     throw new Error("Could not reach dev.to");
   });
-  if (res.ok) return await res.json();
+  // A JSON parse error quotes the body, which is not redacted: replace it.
+  if (res.ok) {
+    return await res.json().catch(() => {
+      throw new Error("dev.to returned a non-JSON response");
+    });
+  }
   if (res.status === 401) throw new Error("dev.to rejected the API key");
   if (res.status === 429) throw new Error("dev.to rate limited the request, try again later");
   const text = (await res.text()).replaceAll(key, "[redacted]").slice(0, 300);

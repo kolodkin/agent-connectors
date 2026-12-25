@@ -154,7 +154,7 @@ export function registerTools(server: McpServer, ctx: Ctx): void {
 
   server.registerTool("devto_update_article", {
     title: "dev.to: edit an article",
-    description: "Edits the content of a dev.to article or draft. Send only the fields to change. It never changes whether the article is published.",
+    description: "Edits the content of a dev.to article or draft. Send only the fields to change. It never changes whether the article is published, but edits to an already published article are public at once: make those only when the owner asked for that edit.",
     inputSchema: { id, fields: z.object(FIELDS).partial() },
   }, ({ id, fields }) => run(() => updateArticle(ctx, id, fields)));
 

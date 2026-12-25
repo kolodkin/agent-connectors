@@ -58,3 +58,10 @@ Deno.test("a key the runtime refuses as a header value is not echoed in the erro
     assert(!e.message.includes("SECRET"));
   });
 });
+
+Deno.test("a non-JSON success body is not quoted in the error", async () => {
+  await withDevto({ [`GET ${DEVTO_API}/users/me`]: () => new Response(`${KEY} <html>`) }, async (ctx) => {
+    const e = await assertRejects(() => devtoRequest(ctx, "GET", "/users/me"), Error, "non-JSON response");
+    assert(!e.message.includes(KEY));
+  });
+});

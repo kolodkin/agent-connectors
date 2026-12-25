@@ -15,8 +15,8 @@ publishes your dev.to posts.
 | `devto_list_articles` | Your articles (`all`, `published`, `drafts`) with views, reactions, comments |
 | `devto_get_article` | One of your articles, including `body_markdown` |
 | `devto_create_draft` | Creates an unpublished draft; returns its id and editor URL |
-| `devto_update_article` | Edits an article's content; never changes whether it is published |
-| `devto_publish_article` | Publishes a draft, only after you say so in chat |
+| `devto_update_article` | Edits an article's content; never changes whether it is published (edits to a live post are public at once) |
+| `devto_publish_article` | Publishes a draft; the model is told to call it only after you say so in chat |
 
 ## One-time setup
 
