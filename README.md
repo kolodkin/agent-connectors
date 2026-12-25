@@ -2,7 +2,7 @@
 
 Personal chat connectors (remote MCP servers) built with Deno. The first one lets
 ChatGPT or Claude read your data from the Google Health app; the second drafts and
-publishes your dev.to posts.
+publishes your dev.to posts and finds articles worth reading.
 
 ## Tools
 
@@ -14,6 +14,7 @@ publishes your dev.to posts.
 | `devto_whoami` | Your dev.to username and name; checks the API key works |
 | `devto_list_articles` | Your articles (`all`, `published`, `drafts`) with views, reactions, comments |
 | `devto_get_article` | One of your articles, including `body_markdown` |
+| `devto_search_articles` | Public articles by keywords, tag or both: the most-reacted of the last N days; compact rows, no text |
 | `devto_create_draft` | Creates an unpublished draft; returns its id and editor URL |
 | `devto_update_article` | Edits an article's content; never changes whether it is published (edits to a live post are public at once) |
 | `devto_publish_article` | Publishes a draft; the model is told to call it only after you say so in chat |
