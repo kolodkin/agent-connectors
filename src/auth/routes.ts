@@ -18,7 +18,7 @@ export async function handleAuthRoute(ctx: Ctx, req: Request, scopes: string[]):
     case "POST /authorize":
       return await decideConsent(ctx, req, scopes);
     case "GET /oauth/google/callback":
-      return await googleCallback(ctx, url);
+      return await googleCallback(ctx, req, url);
     case "POST /token":
       return await token(ctx, req);
   }
@@ -130,10 +130,18 @@ async function decideConsent(ctx: Ctx, req: Request, scopes: string[]): Promise<
     return redirectWith(pending.redirectUri, { error: "access_denied", state: pending.clientState });
   }
   await store.approvePending(ctx.kv, state, pending, ctx.now());
-  return Response.redirect(buildGoogleAuthUrl(ctx, state, scopes), 302);
+  return new Response(null, {
+    status: 302,
+    headers: {
+      location: buildGoogleAuthUrl(ctx, state, scopes),
+      // Lax, not Strict: the browser comes back from Google, another site.
+      "set-cookie": `${LOGIN_COOKIE}=${pending.csrf}; Path=/oauth/google/callback; Max-Age=600; HttpOnly; Secure; SameSite=Lax`,
+    },
+  });
 }
 
 const CONSENT_COOKIE = "consent_csrf";
+const LOGIN_COOKIE = "login_csrf";
 
 function consentPage(state: string, csrf: string, clientName: string, redirectHost: string, devto: boolean): Response {
   const access = devto ? "read access to your data, and to create, edit and publish your dev.to posts," : "read access to your data";
@@ -178,11 +186,13 @@ function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => entities[c]);
 }
 
-async function googleCallback(ctx: Ctx, url: URL): Promise<Response> {
+async function googleCallback(ctx: Ctx, req: Request, url: URL): Promise<Response> {
   const p = url.searchParams;
   const pending = await store.takePending(ctx.kv, p.get("state") ?? "", ctx.now());
   // `state` is visible on the consent page, so require the owner's Approve, not just a valid state.
   if (!pending?.approved) return loginExpired();
+  // The sign-in must finish in the browser that approved it.
+  if (readCookie(req, LOGIN_COOKIE) !== pending.csrf) return loginExpired();
   const back = (params: Record<string, string>) =>
     redirectWith(pending.redirectUri, { ...params, state: pending.clientState });
   const code = p.get("code");

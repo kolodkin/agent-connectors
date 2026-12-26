@@ -14,7 +14,7 @@ export interface PendingAuth {
   redirectUri: string;
   codeChallenge: string;
   clientState?: string;
-  /** Must match the consent cookie set on the owner's browser (blocks cross-site approval). */
+  /** Must match the cookies set on the approving browser, at Approve and at the Google callback. */
   csrf: string;
   /** Set when the owner clicks Approve; the Google callback requires it. */
   approved?: boolean;
