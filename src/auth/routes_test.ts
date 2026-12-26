@@ -53,21 +53,26 @@ async function consentPage(ctx: Ctx, clientId: string): Promise<{ state: string;
   return { state, cookie };
 }
 
-/** consent page → owner approves → redirect to Google; returns the Google authorize URL. */
-async function approve(ctx: Ctx, clientId: string): Promise<URL> {
-  const { state, cookie } = await consentPage(ctx, clientId);
-  const res = await call(ctx, "POST", "/authorize", new URLSearchParams({ state, decision: "approve" }), { cookie });
+/** consent page → owner approves → redirect to Google; returns the Google authorize URL and the callback cookie. */
+async function approve(ctx: Ctx, clientId: string): Promise<{ googleUrl: URL; state: string; cookie: string }> {
+  const page = await consentPage(ctx, clientId);
+  const res = await call(ctx, "POST", "/authorize", new URLSearchParams({ state: page.state, decision: "approve" }), { cookie: page.cookie });
   assertEquals(res.status, 302);
-  return new URL(res.headers.get("location")!);
+  const googleUrl = new URL(res.headers.get("location")!);
+  const cookie = res.headers.get("set-cookie")?.split(";")[0] ?? "";
+  return { googleUrl, state: googleUrl.searchParams.get("state")!, cookie };
+}
+
+function callback(ctx: Ctx, state: string, cookie?: string): Promise<Response> {
+  return call(ctx, "GET", `/oauth/google/callback?state=${state}&code=gcode`, undefined, cookie ? { cookie } : {});
 }
 
 /** register → authorize → consent → Google callback; returns our authorization code. */
 async function login(ctx: Ctx): Promise<{ clientId: string; code: string }> {
   const clientId = await register(ctx);
-  const googleUrl = await approve(ctx, clientId);
+  const { googleUrl, state, cookie } = await approve(ctx, clientId);
   assertEquals(googleUrl.searchParams.get("scope"), "openid email scope.a");
-  const state = googleUrl.searchParams.get("state")!;
-  const back = await call(ctx, "GET", `/oauth/google/callback?state=${state}&code=gcode`);
+  const back = await callback(ctx, state, cookie);
   assertEquals(back.status, 302);
   const loc = new URL(back.headers.get("location")!);
   assertEquals(loc.origin + loc.pathname, REDIRECT);
@@ -146,8 +151,8 @@ Deno.test("a code cannot be replayed or used with the wrong PKCE verifier", asyn
 Deno.test("a different Google account is refused and nothing is stored", async () => {
   await withCtx({ routes: googleReturns("stranger@example.com") }, async (ctx) => {
     const clientId = await register(ctx);
-    const state = (await approve(ctx, clientId)).searchParams.get("state")!;
-    const res = await call(ctx, "GET", `/oauth/google/callback?state=${state}&code=gcode`);
+    const { state, cookie } = await approve(ctx, clientId);
+    const res = await callback(ctx, state, cookie);
     assertEquals(res.status, 403);
     assert(!(await hasGoogleTokens(ctx)));
   });
@@ -156,8 +161,8 @@ Deno.test("a different Google account is refused and nothing is stored", async (
 Deno.test("an unverified Google email is refused", async () => {
   await withCtx({ routes: googleReturns("owner@example.com", false) }, async (ctx) => {
     const clientId = await register(ctx);
-    const state = (await approve(ctx, clientId)).searchParams.get("state")!;
-    assertEquals((await call(ctx, "GET", `/oauth/google/callback?state=${state}&code=gcode`)).status, 403);
+    const { state, cookie } = await approve(ctx, clientId);
+    assertEquals((await callback(ctx, state, cookie)).status, 403);
   });
 });
 
@@ -284,6 +289,35 @@ Deno.test("the Google callback is refused unless the owner approved on the conse
     assertEquals(res.status, 400);
     assertEquals(res.headers.get("location"), null);
     assert(!(await hasGoogleTokens(ctx)));
+  });
+});
+
+Deno.test("the Google callback is refused without the cookie of the browser that approved", async () => {
+  await withCtx({ routes: googleReturns("owner@example.com") }, async (ctx, calls) => {
+    const clientId = await register(ctx);
+    const other = await approve(ctx, clientId);
+    for (const cookie of [undefined, "login_csrf=forged", other.cookie]) {
+      const { state } = await approve(ctx, clientId);
+      const res = await callback(ctx, state, cookie);
+      assertEquals(res.status, 400);
+      assertEquals(res.headers.get("location"), null);
+    }
+    assertEquals(calls.length, 0); // Google's code is never exchanged
+    assert(!(await hasGoogleTokens(ctx)));
+  });
+});
+
+Deno.test("approving sets a short-lived callback cookie that survives Google's redirect, and the login completes", async () => {
+  await withCtx({ routes: googleReturns("owner@example.com") }, async (ctx) => {
+    const clientId = await register(ctx);
+    const page = await consentPage(ctx, clientId);
+    const res = await call(ctx, "POST", "/authorize", new URLSearchParams({ state: page.state, decision: "approve" }), { cookie: page.cookie });
+    const [cookie, ...attributes] = res.headers.get("set-cookie")!.split("; ");
+    // Lax, not Strict: the browser arrives from Google, another site.
+    assertEquals(attributes, ["Path=/oauth/google/callback", "Max-Age=600", "HttpOnly", "Secure", "SameSite=Lax"]);
+    const back = await callback(ctx, page.state, cookie);
+    const code = new URL(back.headers.get("location")!).searchParams.get("code")!;
+    assertEquals((await exchange(ctx, clientId, code)).status, 200);
   });
 });
 
