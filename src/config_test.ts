@@ -9,6 +9,9 @@ const FULL = {
   BASE_URL: "https://x.deno.dev/",
 };
 
+// req: connect, setup, email case
+// req: connect, setup, base url
+// req: connect, setup, default timezone
 Deno.test("loadConfig reads vars, normalizes email and base url, defaults TZ", () => {
   assertEquals(loadConfig(env(FULL)), {
     googleClientId: "id",
@@ -24,6 +27,7 @@ Deno.test("loadConfig reads the optional DEVTO_API_KEY", () => {
   assertEquals("devtoApiKey" in loadConfig(env({ ...FULL, DEVTO_API_KEY: "" })), false);
 });
 
+// req: connect, setup, required
 Deno.test("loadConfig lists every missing var", () => {
   assertThrows(
     () => loadConfig(env({ BASE_URL: "https://x" })),
@@ -32,6 +36,7 @@ Deno.test("loadConfig lists every missing var", () => {
   );
 });
 
+// req: connect, setup, invalid timezone
 Deno.test("loadConfig rejects an unknown timezone", () => {
   assertThrows(() => loadConfig(env({ ...FULL, TZ: "Mars/Base" })), Error, "Invalid TZ");
 });

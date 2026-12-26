@@ -6,6 +6,7 @@ const KEY = "devto-secret-key";
 const withDevto = (routes: Record<string, Route>, fn: Parameters<typeof withCtx>[1]) =>
   withCtx({ routes, config: { devtoApiKey: KEY } }, fn);
 
+// req: devto, key, redirect
 Deno.test("every request sends the Forem v1 headers, query and JSON body", async () => {
   const routes = { [`POST ${DEVTO_API}/articles`]: () => json({ id: 1 }, 201) };
   await withDevto(routes, async (ctx, calls) => {
@@ -21,6 +22,7 @@ Deno.test("every request sends the Forem v1 headers, query and JSON body", async
   });
 });
 
+// req: devto, errors, messages
 Deno.test("401, 422 and 429 map to clear messages", async () => {
   for (const [status, body, message] of [
     [401, { error: "unauthorized", status: 401 }, "dev.to rejected the API key"],
@@ -34,6 +36,7 @@ Deno.test("401, 422 and 429 map to clear messages", async () => {
   }
 });
 
+// req: devto, key, errors
 Deno.test("an error never carries the API key, even if dev.to echoes it", async () => {
   for (const status of [400, 422]) {
     await withDevto({ [`GET ${DEVTO_API}/users/me`]: () => new Response(`bad key ${KEY}`, { status }) }, async (ctx) => {
@@ -50,6 +53,7 @@ Deno.test("without a key nothing is sent", async () => {
   });
 });
 
+// req: devto, key, errors
 Deno.test("a key the runtime refuses as a header value is not echoed in the error", async () => {
   const bad = "abc\nSECRET";
   await withCtx({ config: { devtoApiKey: bad } }, async (ctx) => {
@@ -59,6 +63,7 @@ Deno.test("a key the runtime refuses as a header value is not echoed in the erro
   });
 });
 
+// req: devto, key, errors
 Deno.test("a non-JSON success body is not quoted in the error", async () => {
   await withDevto({ [`GET ${DEVTO_API}/users/me`]: () => new Response(`${KEY} <html>`) }, async (ctx) => {
     const e = await assertRejects(() => devtoRequest(ctx, "GET", "/users/me"), Error, "non-JSON response");

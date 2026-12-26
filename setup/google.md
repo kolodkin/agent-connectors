@@ -78,5 +78,4 @@ Test in a new chat: *"What was my daily health summary yesterday?"*
 
 ## Ongoing
 
-While the Google app is in *Testing*, Google expires the refresh token after 7 days; the chat
-app will prompt you to reconnect. See the README's *How it connects* section for the auth diagram.
+You will need to sign in again every week: see [Reconnecting](../docs/connecting.md#reconnecting).

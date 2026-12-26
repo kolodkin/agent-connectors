@@ -14,6 +14,7 @@ async function withHealth(routes: Record<string, Route>, fn: (ctx: Ctx, calls: R
   });
 }
 
+// req: health, types, list
 Deno.test("listDataTypes groups the catalogue by category", () => {
   const { categories, modes } = listDataTypes();
   assert(categories.activity.some((t) => t.id === "steps"));
@@ -21,6 +22,7 @@ Deno.test("listDataTypes groups the catalogue by category", () => {
   assertEquals(Object.keys(modes).sort(), ["daily", "merged", "raw", "total"]);
 });
 
+// req: health, data, daily
 Deno.test("a week of steps uses dailyRollUp with the Google token and returns trimmed points", async () => {
   const routes = {
     [`POST ${API}/steps/dataPoints:dailyRollUp`]: async (req: Request) => {
@@ -36,6 +38,7 @@ Deno.test("a week of steps uses dailyRollUp with the Google token and returns tr
   });
 });
 
+// req: health, data, empty
 Deno.test("weight uses reconcile with a civil filter; empty results carry a note", async () => {
   const routes = {
     [`GET ${API}/weight/dataPoints:reconcile`]: (req: Request) => {
@@ -50,6 +53,9 @@ Deno.test("weight uses reconcile with a civil filter; empty results carry a note
   });
 });
 
+// req: health, types, unknown
+// req: health, data, invalid range
+// req: health, data, unsupported mode
 Deno.test("bad input fails before any Google call", async () => {
   await withHealth({}, async (ctx, calls) => {
     await assertRejects(() => getHealthData(ctx, { type: "mood", from: "2026-09-01", to: "2026-09-02" }), RangeError, "list_data_types");
@@ -59,6 +65,7 @@ Deno.test("bad input fails before any Google call", async () => {
   });
 });
 
+// req: health, errors, scope
 Deno.test("a 403 names the scope the type needs", async () => {
   const routes = { [`GET ${API}/sleep/dataPoints:reconcile`]: () => json({ error: { status: "PERMISSION_DENIED" } }, 403) };
   await withHealth(routes, async (ctx) => {
@@ -70,6 +77,7 @@ Deno.test("a 403 names the scope the type needs", async () => {
   });
 });
 
+// req: health, errors, retry
 Deno.test("429 and 5xx are retried once", async () => {
   let n = 0;
   const flaky = { [`GET ${API}/weight/dataPoints:reconcile`]: () => (++n === 1 ? json({}, 429) : json({ dataPoints: [] })) };
@@ -84,6 +92,10 @@ Deno.test("429 and 5xx are retried once", async () => {
   });
 });
 
+// req: health, summary, metrics
+// req: health, summary, missing
+// req: health, summary, failures
+// req: health, summary, weight
 Deno.test("daily summary collects metrics, lists missing ones, and isolates failures", async () => {
   const empty = () => json({ dataPoints: [] });
   const routes: Record<string, Route> = {
@@ -111,6 +123,7 @@ Deno.test("daily summary collects metrics, lists missing ones, and isolates fail
   });
 });
 
+// req: health, summary, today
 Deno.test("daily summary defaults to today in TZ", async () => {
   const empty = () => json({ dataPoints: [], rollupDataPoints: [] });
   const routes: Record<string, Route> = {};
@@ -126,6 +139,7 @@ Deno.test("daily summary defaults to today in TZ", async () => {
   });
 });
 
+// req: health, summary, access ended
 Deno.test("expired Google access fails the whole summary with the reconnect message", async () => {
   const routes = { [`POST ${GOOGLE_TOKEN_URL}`]: () => json({ error: "invalid_grant" }, 400) };
   await withCtx({ routes }, async (ctx) => {

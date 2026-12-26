@@ -12,6 +12,7 @@ import {
 
 const TOKEN = `POST ${GOOGLE_TOKEN_URL}`;
 
+// req: connect, google, consent
 Deno.test("auth url asks for offline access, our scopes, and consent when no token is stored", async () => {
   await withCtx({}, async (ctx) => {
     const url = new URL(await buildGoogleAuthUrl(ctx, "st", ["scope.a"]));
@@ -25,6 +26,7 @@ Deno.test("auth url asks for offline access, our scopes, and consent when no tok
   });
 });
 
+// req: connect, google, consent
 Deno.test("auth url asks for consent even when a refresh token is stored, so every login refreshes it", async () => {
   await withCtx({}, async (ctx) => {
     await saveGoogleLogin(ctx, login());
@@ -53,6 +55,7 @@ Deno.test("exchangeGoogleCode posts the code and reads email from the id token",
   });
 });
 
+// req: connect, google, kept
 Deno.test("saveGoogleLogin keeps the stored refresh token when Google omits one", async () => {
   await withCtx({}, async (ctx) => {
     await saveGoogleLogin(ctx, login({ refreshToken: "r-old" }));
@@ -65,6 +68,7 @@ Deno.test("saveGoogleLogin keeps the stored refresh token when Google omits one"
   });
 });
 
+// req: connect, google, no refresh token
 Deno.test("saveGoogleLogin fails when there is no refresh token at all", async () => {
   await withCtx({}, async (ctx) => {
     await assertRejects(
@@ -75,6 +79,7 @@ Deno.test("saveGoogleLogin fails when there is no refresh token at all", async (
   });
 });
 
+// req: connect, google, renewal
 Deno.test("getAccessToken uses the cached token while fresh and refreshes when stale", async () => {
   let refreshes = 0;
   const routes: Record<string, Route> = {

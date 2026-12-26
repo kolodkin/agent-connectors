@@ -90,6 +90,7 @@ function bearer(ctx: Ctx, token?: string) {
   return requireBearer(ctx, new Request("https://conn.example.com/mcp", { method: "POST", headers }));
 }
 
+// req: connect, register, metadata
 Deno.test("metadata documents point at our endpoints", async () => {
   await withCtx({}, async (ctx) => {
     const pr = await (await call(ctx, "GET", "/.well-known/oauth-protected-resource")).json();
@@ -128,6 +129,8 @@ Deno.test("full login issues tokens that pass requireBearer, and refresh rotates
   });
 });
 
+// req: connect, token, code once
+// req: connect, token, code binding
 Deno.test("a code cannot be replayed or used with the wrong PKCE verifier", async () => {
   await withCtx({ routes: googleReturns("owner@example.com") }, async (ctx) => {
     const first = await login(ctx);
@@ -143,6 +146,7 @@ Deno.test("a code cannot be replayed or used with the wrong PKCE verifier", asyn
   });
 });
 
+// req: connect, owner, email
 Deno.test("a different Google account is refused and nothing is stored", async () => {
   await withCtx({ routes: googleReturns("stranger@example.com") }, async (ctx) => {
     const clientId = await register(ctx);
@@ -153,6 +157,7 @@ Deno.test("a different Google account is refused and nothing is stored", async (
   });
 });
 
+// req: connect, owner, verified
 Deno.test("an unverified Google email is refused", async () => {
   await withCtx({ routes: googleReturns("owner@example.com", false) }, async (ctx) => {
     const clientId = await register(ctx);
@@ -161,6 +166,7 @@ Deno.test("an unverified Google email is refused", async () => {
   });
 });
 
+// req: connect, register, exact address
 Deno.test("authorize never redirects to an unregistered redirect_uri", async () => {
   await withCtx({}, async (ctx) => {
     const clientId = await register(ctx);
@@ -171,6 +177,7 @@ Deno.test("authorize never redirects to an unregistered redirect_uri", async () 
   });
 });
 
+// req: connect, token, pkce
 Deno.test("authorize without S256 PKCE redirects back with invalid_request", async () => {
   await withCtx({}, async (ctx) => {
     const clientId = await register(ctx);
@@ -183,17 +190,51 @@ Deno.test("authorize without S256 PKCE redirects back with invalid_request", asy
   });
 });
 
+// req: connect, register, self
+// req: connect, register, address
 Deno.test("register accepts https and localhost redirect URIs only", async () => {
   await withCtx({}, async (ctx) => {
     for (const uri of ["http://evil.example/cb", "not a url"]) {
       const res = await call(ctx, "POST", "/register", JSON.stringify({ redirect_uris: [uri] }));
       assertEquals(res.status, 400);
     }
-    const ok = await call(ctx, "POST", "/register", JSON.stringify({ redirect_uris: ["http://localhost:6274/cb"] }));
-    assertEquals(ok.status, 201);
+    for (const uri of ["https://chat.example.com/cb", "http://localhost:6274/cb", "http://127.0.0.1:6274/cb"]) {
+      const ok = await call(ctx, "POST", "/register", JSON.stringify({ redirect_uris: [uri] }));
+      assertEquals(ok.status, 201, uri);
+    }
   });
 });
 
+// req: connect, token, code binding
+Deno.test("a code is refused for another client or redirect_uri", async () => {
+  await withCtx({ routes: googleReturns("owner@example.com") }, async (ctx) => {
+    for (const other of [{ client_id: "other" }, { redirect_uri: "https://other.example/cb" }]) {
+      const { clientId, code } = await login(ctx);
+      const res = await call(ctx, "POST", "/token", new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        client_id: clientId,
+        redirect_uri: REDIRECT,
+        code_verifier: VERIFIER,
+        ...other,
+      }));
+      assertEquals((await res.json()).error, "invalid_grant");
+    }
+  });
+});
+
+// req: connect, token, own
+Deno.test("the chat app gets this server's tokens, never Google's", async () => {
+  await withCtx({ routes: googleReturns("owner@example.com") }, async (ctx) => {
+    const { clientId, code } = await login(ctx);
+    const tokens = await (await exchange(ctx, clientId, code)).json();
+    assertEquals(Object.keys(tokens).sort(), ["access_token", "expires_in", "refresh_token", "token_type"]);
+    for (const google of ["ga", "gr"]) assert(!Object.values(tokens).includes(google));
+    assert(code !== "gcode");
+  });
+});
+
+// req: connect, token, needed, challenge
 Deno.test("requireBearer returns 401 with resource metadata when the token is missing or bad", async () => {
   await withCtx({}, async (ctx) => {
     for (const token of [undefined, "garbage"]) {
@@ -207,6 +248,7 @@ Deno.test("requireBearer returns 401 with resource metadata when the token is mi
   });
 });
 
+// req: connect, reconnect, sign in
 Deno.test("losing Google access revokes our tokens so the chat client must log in again", async () => {
   await withCtx({ routes: googleReturns("owner@example.com") }, async (ctx) => {
     const { clientId, code } = await login(ctx);
@@ -222,6 +264,8 @@ Deno.test("losing Google access revokes our tokens so the chat client must log i
   });
 });
 
+// req: connect, approval, page
+// req: connect, approval, frame
 Deno.test("authorize shows a consent page naming the client and redirect host, and cannot be framed", async () => {
   await withCtx({}, async (ctx) => {
     const clientId = await register(ctx);
@@ -239,6 +283,7 @@ Deno.test("authorize shows a consent page naming the client and redirect host, a
   });
 });
 
+// req: connect, approval, cookie
 Deno.test("approval without the consent cookie is refused (cross-site POST)", async () => {
   await withCtx({}, async (ctx) => {
     const clientId = await register(ctx);
@@ -251,6 +296,7 @@ Deno.test("approval without the consent cookie is refused (cross-site POST)", as
   });
 });
 
+// req: connect, approval, deny
 Deno.test("denying consent redirects back with access_denied and never reaches Google", async () => {
   await withCtx({}, async (ctx) => {
     const clientId = await register(ctx);
@@ -266,6 +312,7 @@ Deno.test("denying consent redirects back with access_denied and never reaches G
   });
 });
 
+// req: connect, approval, escaping
 Deno.test("client names are HTML-escaped on the consent page", async () => {
   await withCtx({}, async (ctx) => {
     const res = await call(ctx, "POST", "/register", JSON.stringify({ redirect_uris: [REDIRECT], client_name: "<script>x</script>" }));
@@ -276,6 +323,7 @@ Deno.test("client names are HTML-escaped on the consent page", async () => {
   });
 });
 
+// req: connect, approval, first
 Deno.test("the Google callback is refused unless the owner approved on the consent page", async () => {
   await withCtx({ routes: googleReturns("owner@example.com") }, async (ctx) => {
     const clientId = await register(ctx);
@@ -287,6 +335,7 @@ Deno.test("the Google callback is refused unless the owner approved on the conse
   });
 });
 
+// req: connect, approval, form action
 Deno.test("consent page CSP does not block the Approve/Deny redirects (no form-action)", async () => {
   await withCtx({}, async (ctx) => {
     const clientId = await register(ctx);
@@ -295,6 +344,7 @@ Deno.test("consent page CSP does not block the Approve/Deny redirects (no form-a
   });
 });
 
+// req: connect, approval, devto
 Deno.test("the consent page names dev.to publishing only when DEVTO_API_KEY is set", async () => {
   for (const [config, expected] of [[{}, false], [{ devtoApiKey: "k" }, true]] as const) {
     await withCtx({ config }, async (ctx) => {
