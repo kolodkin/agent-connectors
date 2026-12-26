@@ -12,11 +12,13 @@ import {
 
 const type = (id: string) => findType(id)!;
 
+// req: health, data, dates
 Deno.test("parseRange: dates are whole local days with an inclusive 'to'", () => {
   assertEquals(parseRange("2026-09-01", "2026-09-07"), { start: "2026-09-01T00:00:00", end: "2026-09-08T00:00:00" });
   assertEquals(parseRange("2026-12-31", "2026-12-31"), { start: "2026-12-31T00:00:00", end: "2027-01-01T00:00:00" });
 });
 
+// req: health, data, times
 Deno.test("parseRange: datetimes are used as-is, seconds padded", () => {
   assertEquals(parseRange("2026-09-01T08:30", "2026-09-01T12:00:15"), {
     start: "2026-09-01T08:30:00",
@@ -24,6 +26,7 @@ Deno.test("parseRange: datetimes are used as-is, seconds padded", () => {
   });
 });
 
+// req: health, data, invalid range
 Deno.test("parseRange rejects reversed, impossible and malformed dates", () => {
   assertThrows(() => parseRange("2026-09-08", "2026-09-01"), RangeError, "must be before");
   assertThrows(() => parseRange("2026-02-30", "2026-03-01"), RangeError);
@@ -31,17 +34,24 @@ Deno.test("parseRange rejects reversed, impossible and malformed dates", () => {
   assertThrows(() => parseRange("2026-09-01T08:00:00Z", "2026-09-02"), RangeError);
 });
 
+// req: health, data, auto, long range
+// req: health, data, auto, otherwise
+// req: health, data, unsupported mode
 Deno.test("chooseMode: auto uses daily rollups for long interval ranges, merged otherwise", () => {
   const week = parseRange("2026-09-01", "2026-09-07");
   const day = parseRange("2026-09-01", "2026-09-01");
   assertEquals(chooseMode(type("steps"), "auto", week), "daily");
   assertEquals(chooseMode(type("steps"), "auto", day), "merged");
+  assertEquals(chooseMode(type("steps"), "auto", parseRange("2026-09-01", "2026-09-02")), "merged");
+  assertEquals(chooseMode(type("steps"), "auto", parseRange("2026-09-01", "2026-09-03")), "daily");
+  assertEquals(chooseMode(type("exercise"), "auto", week), "merged");
   assertEquals(chooseMode(type("weight"), "auto", week), "merged");
   assertEquals(chooseMode(type("total-calories"), "auto", day), "daily");
   assertEquals(chooseMode(type("heart-rate"), "raw", day), "raw");
   assertThrows(() => chooseMode(type("sleep"), "daily", day), RangeError, "sleep supports modes: raw, merged");
 });
 
+// req: health, data, sleep day
 Deno.test("buildFilter uses snake_case ids and the right civil field per kind", () => {
   const r = parseRange("2026-09-01", "2026-09-02");
   assertEquals(
@@ -67,6 +77,10 @@ Deno.test("buildFilter uses snake_case ids and the right civil field per kind", 
   );
 });
 
+// req: health, data, raw
+// req: health, data, merged
+// req: health, data, paging
+// req: health, data, page size
 Deno.test("buildRequest: raw and merged are GETs with filter, page size and token", () => {
   const r = parseRange("2026-09-01", "2026-09-01");
   const raw = buildRequest(type("steps"), "raw", r, "UTC", "tok");
@@ -79,6 +93,7 @@ Deno.test("buildRequest: raw and merged are GETs with filter, page size and toke
   assertEquals(merged.query?.pageSize, "25");
 });
 
+// req: health, data, daily
 Deno.test("buildRequest: daily posts a civil range to dailyRollUp", () => {
   const req = buildRequest(type("steps"), "daily", parseRange("2026-09-01", "2026-09-02"), "UTC");
   assertEquals(req.method, "POST");
@@ -93,6 +108,8 @@ Deno.test("buildRequest: daily posts a civil range to dailyRollUp", () => {
   });
 });
 
+// req: health, data, total
+// req: health, data, total, clock change
 Deno.test("buildRequest: total converts local time to UTC and spans a 23 h DST day", () => {
   const req = buildRequest(type("steps"), "total", parseRange("2026-03-08", "2026-03-08"), "America/New_York");
   assertEquals(req.path, "/v4/users/me/dataTypes/steps/dataPoints:rollUp");
@@ -109,6 +126,9 @@ Deno.test("civilToUtc handles winter and summer offsets; todayIn uses the zone",
   assertEquals(todayIn("UTC", Date.parse("2026-09-29T02:00:00Z")), "2026-09-29");
 });
 
+// req: health, data, raw
+// req: health, data, trimmed
+// req: health, data, paging
 Deno.test("trimResponse flattens the value, drops names, keeps source only in raw mode", () => {
   const body = {
     dataPoints: [{

@@ -12,6 +12,7 @@ Deno.test("rollup-only types cannot be listed raw", () => {
   }
 });
 
+// req: health, types, scope
 Deno.test("scopes follow the data type, not just the category", () => {
   assertEquals(findType("sleep")?.scope, SCOPE.sleep);
   assertEquals(findType("respiratory-rate-sleep-summary")?.scope, SCOPE.metrics);
@@ -20,6 +21,13 @@ Deno.test("scopes follow the data type, not just the category", () => {
   assert(CATALOG.every((t) => SCOPES.includes(t.scope)));
 });
 
+// req: health, access, scopes
+Deno.test("every Google scope is read-only", () => {
+  assert(SCOPES.every((s) => s.endsWith(".readonly")));
+});
+
+// req: health, data, sleep day
+// req: health, data, page size
 Deno.test("sleep filters on civil end time; exercise and sleep cap pages at 25", () => {
   assertEquals(findType("sleep")?.filter, "civil_end");
   assertEquals(findType("exercise")?.filter, "civil_start");
